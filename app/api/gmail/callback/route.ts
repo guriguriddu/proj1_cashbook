@@ -7,8 +7,10 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const origin = url.origin;
   const back = (q: string) => {
-    const res = NextResponse.redirect(`${origin}/add/excel?${q}`);
+    const next = request.cookies.get('gmail_oauth_next')?.value === '/mypage' ? '/mypage' : '/add/excel';
+    const res = NextResponse.redirect(`${origin}${next}?${q}`);
     res.cookies.delete('gmail_oauth_state');
+    res.cookies.delete('gmail_oauth_next');
     return res;
   };
 

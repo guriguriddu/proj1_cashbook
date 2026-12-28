@@ -3,7 +3,8 @@ import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter, configure } from '@zip.j
 
 configure({ useWebWorkers: false });
 
-export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+// 읽기(뱅샐 메일 첨부) + 보내기(나에게 알림 메일)
+export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send';
 export const BANKSALAD_SENDER = 'export-noreply@banksalad.com';
 
 export function redirectUri(origin: string) {
@@ -59,6 +60,38 @@ async function gmailGet<T>(path: string, accessToken: string): Promise<T> {
   if (res.status === 401) throw new GmailAuthError('Gmail 권한이 없어요.');
   if (!res.ok) throw new Error(`Gmail API 오류 (${res.status})`);
   return res.json() as Promise<T>;
+}
+
+export class GmailScopeError extends Error {}
+
+// 내 Gmail 주소
+export async function gmailAddress(accessToken: string): Promise<string> {
+  const p = await gmailGet<{ emailAddress: string }>('profile', accessToken);
+  return p.emailAddress;
+}
+
+// 나에게 HTML 메일 보내기 (gmail.send 권한 필요)
+export async function sendMailToSelf(accessToken: string, subject: string, html: string): Promise<void> {
+  const to = await gmailAddress(accessToken);
+  const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64');
+  const raw = [
+    `To: ${to}`,
+    `From: ${to}`,
+    `Subject: =?UTF-8?B?${b64(subject)}?=`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    b64(html),
+  ].join('\r\n');
+  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw: Buffer.from(raw, 'utf8').toString('base64url') }),
+  });
+  if (res.status === 401) throw new GmailAuthError('Gmail 권한이 없어요.');
+  if (res.status === 403) throw new GmailScopeError('메일 보내기 권한이 없어요. Gmail을 다시 연결해주세요.');
+  if (!res.ok) throw new Error(`메일 발송 실패 (${res.status})`);
 }
 
 interface MessagePart {

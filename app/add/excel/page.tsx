@@ -172,7 +172,7 @@ export default function ExcelImportPage() {
     if (!q) return;
     window.history.replaceState(null, '', '/add/excel');
     const t = setTimeout(() => {
-      if (q === 'connected') handleGmail();
+      if (q === 'connected' || q === 'fetch') handleGmail(); // fetch = 새 메일 알림에서 들어온 경우
       else if (q === 'denied') setError('Gmail 권한을 허용하지 않았어요.');
       else setError('Gmail 연결 중 오류가 났어요. 다시 시도해주세요.');
     }, 0);

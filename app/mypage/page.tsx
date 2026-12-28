@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { Screen, ScreenBody, AppHeader, T } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { PushSettings } from '@/components/PushSettings';
 
 export default function MyPage() {
   const router = useRouter();
@@ -108,6 +109,7 @@ export default function MyPage() {
               로그아웃
             </button>
           </div>
+          <PushSettings />
         </div>
       </ScreenBody>
     </Screen>

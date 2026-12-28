@@ -83,7 +83,18 @@ function findAttachment(part: MessagePart): MessagePart | null {
   return null;
 }
 
+// 가장 최근 뱅샐 내보내기 메일의 id·수신시각 (알림 판단용, 첨부는 안 받음)
+export async function latestBanksaladMail(accessToken: string): Promise<{ id: string; date: number } | null> {
+  const q = encodeURIComponent(`from:${BANKSALAD_SENDER} has:attachment`);
+  const list = await gmailGet<{ messages?: { id: string }[] }>(`messages?q=${q}&maxResults=1`, accessToken);
+  const id = list.messages?.[0]?.id;
+  if (!id) return null;
+  const msg = await gmailGet<{ internalDate: string }>(`messages/${id}?format=minimal`, accessToken);
+  return { id, date: Number(msg.internalDate) };
+}
+
 export interface BanksaladFile {
+  messageId: string;
   fileName: string;
   mailDate: string; // ISO
   subject: string;
@@ -108,10 +119,10 @@ export async function fetchLatestBanksaladXlsx(accessToken: string): Promise<Ban
   const attName = att.filename || 'banksalad';
 
   if (attName.toLowerCase().endsWith('.xlsx')) {
-    return { fileName: attName, mailDate, subject, xlsx: bytes };
+    return { messageId: id, fileName: attName, mailDate, subject, xlsx: bytes };
   }
   const { name, xlsx } = await unzipXlsx(bytes);
-  return { fileName: name, mailDate, subject, xlsx };
+  return { messageId: id, fileName: name, mailDate, subject, xlsx };
 }
 
 // 암호 걸린 zip에서 xlsx 꺼내기 (뱅샐은 ZipCrypto 암호 zip으로 보냄)

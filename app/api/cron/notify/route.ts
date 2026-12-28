@@ -1,6 +1,7 @@
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { latestBanksaladMail, refreshAccessToken } from '@/lib/gmail';
 import { notifyUser } from '@/lib/notify';
+import { kakaoAccessToken } from '@/lib/kakao';
 
 // 매일 1회(오전 9시 KST) Vercel Cron이 호출:
 // 1) 오늘이 사용자가 고른 요일이면 '뱅샐 내보내기' 알림
@@ -34,6 +35,13 @@ export async function GET(request: Request) {
       log.push(`Gmail 토큰 실패: ${e instanceof Error ? e.message : e}`);
     }
 
+    // 카카오 refresh token은 2개월 유효 — 매일 갱신 호출로 연결을 자동 연장 (알림 발송과 무관하게)
+    try {
+      await kakaoAccessToken(db, s.user_id);
+    } catch (e) {
+      log.push(`카카오 토큰 갱신 실패: ${e instanceof Error ? e.message : e}`);
+    }
+
     try {
       if ((s.reminder_weekdays ?? []).includes(kstWeekday)) {
         log.push(...(await notifyUser(db, s.user_id, 'reminder', origin, channels, gmailAccess)).log);
@@ -45,9 +53,6 @@ export async function GET(request: Request) {
           log.push(...(await notifyUser(db, s.user_id, 'newMail', origin, channels, gmailAccess)).log);
           await db.from('notification_settings').update({ last_mail_id: mail.id }).eq('user_id', s.user_id);
         }
-      } else if (!gmailAccess) {
-        // 카카오는 Gmail 없이도 매일 토큰을 갱신해 연결 유지
-        await notifyUser(db, s.user_id, 'reminder', origin, { email: false, kakao: false }, null).catch(() => {});
       }
     } catch (e) {
       log.push(`실패: ${e instanceof Error ? e.message : e}`);

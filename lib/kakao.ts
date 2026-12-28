@@ -22,7 +22,12 @@ async function tokenRequest(body: Record<string, string>) {
   const res = await fetch('https://kauth.kakao.com/oauth/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
-    body: new URLSearchParams({ client_id: process.env.KAKAO_REST_API_KEY!, ...body }),
+    body: new URLSearchParams({
+      client_id: process.env.KAKAO_REST_API_KEY!,
+      // 카카오 콘솔에서 클라이언트 시크릿을 켜둔 경우에만 설정
+      ...(process.env.KAKAO_CLIENT_SECRET ? { client_secret: process.env.KAKAO_CLIENT_SECRET } : {}),
+      ...body,
+    }),
   });
   const json = await res.json();
   if (!res.ok) {

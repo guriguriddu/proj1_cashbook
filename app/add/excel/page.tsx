@@ -111,28 +111,73 @@ export default function ExcelImportPage() {
     [categories, refreshCategories]
   );
 
+  const [gmailLoading, setGmailLoading] = useState(false);
+  const [gmailInfo, setGmailInfo] = useState('');
+
+  // 파일 버퍼를 받아 월 목록까지 세팅 (직접 업로드·Gmail 공용)
+  const loadBuffer = useCallback((buf: ArrayBuffer) => {
+    setFileBuffer(buf);
+    try {
+      const months = detectMonths(buf);
+      setAvailableMonths(months);
+      setSelectedMonths(new Set(months[0] ? [months[0]] : []));
+    } catch {
+      setError('파일을 읽을 수 없습니다. 뱅크샐러드 엑셀 파일인지 확인해주세요.');
+    }
+  }, []);
+
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.name.endsWith('.xlsx')) {
-      setError('.xlsx 파일만 지원됩니다.');
+      setError('.xlsx 파일만 지원됩니다. (zip은 압축을 풀어서 올리거나 Gmail에서 가져오기를 써주세요)');
       return;
     }
     setError('');
+    setGmailInfo('');
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      const buf = ev.target?.result as ArrayBuffer;
-      setFileBuffer(buf);
-      try {
-        const months = detectMonths(buf);
-        setAvailableMonths(months);
-        setSelectedMonths(new Set(months[0] ? [months[0]] : []));
-      } catch {
-        setError('파일을 읽을 수 없습니다. 뱅크샐러드 엑셀 파일인지 확인해주세요.');
-      }
-    };
+    reader.onload = (ev) => loadBuffer(ev.target?.result as ArrayBuffer);
     reader.readAsArrayBuffer(file);
-  }, []);
+  }, [loadBuffer]);
+
+  // Gmail에서 가장 최근 뱅샐 내보내기 메일의 엑셀 가져오기
+  const handleGmail = useCallback(async () => {
+    setGmailLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/gmail/latest', { cache: 'no-store' });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        if (j.needAuth) {
+          window.location.href = '/api/gmail/auth'; // 처음 한 번 구글 동의
+          return;
+        }
+        setError(j.error || 'Gmail에서 가져오지 못했어요.');
+        return;
+      }
+      const name = decodeURIComponent(res.headers.get('X-File-Name') || '');
+      const mailDate = res.headers.get('X-Mail-Date');
+      loadBuffer(await res.arrayBuffer());
+      setGmailInfo(`${name}${mailDate ? ` · ${new Date(mailDate).toLocaleString('ko-KR')} 메일` : ''}`);
+    } catch {
+      setError('Gmail에서 가져오지 못했어요. 네트워크를 확인해주세요.');
+    } finally {
+      setGmailLoading(false);
+    }
+  }, [loadBuffer]);
+
+  // 구글 동의 후 돌아오면 바로 가져오기
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('gmail');
+    if (!q) return;
+    window.history.replaceState(null, '', '/add/excel');
+    const t = setTimeout(() => {
+      if (q === 'connected') handleGmail();
+      else if (q === 'denied') setError('Gmail 권한을 허용하지 않았어요.');
+      else setError('Gmail 연결 중 오류가 났어요. 다시 시도해주세요.');
+    }, 0);
+    return () => clearTimeout(t);
+  }, [handleGmail]);
 
   const handleAnalyze = useCallback(async () => {
     if (!fileBuffer || selectedMonths.size === 0) return;
@@ -288,6 +333,22 @@ export default function ExcelImportPage() {
                 지출·이체 항목을 자동 분류하고 중복 내역은 걸러드려요.
               </div>
             </div>
+
+            <button
+              onClick={handleGmail}
+              disabled={gmailLoading}
+              style={{
+                width: '100%', padding: '16px', borderRadius: 16, border: 0,
+                background: T.accent, color: '#fff', fontSize: 15, fontWeight: 700,
+                cursor: gmailLoading ? 'default' : 'pointer', opacity: gmailLoading ? 0.6 : 1,
+                fontFamily: 'Pretendard, system-ui, sans-serif',
+              }}
+            >
+              {gmailLoading ? 'Gmail에서 가져오는 중…' : '📧 Gmail에서 최신 내보내기 가져오기'}
+            </button>
+            {gmailInfo && (
+              <div style={{ fontSize: 12, color: T.textSec, marginTop: -12 }}>가져온 파일: {gmailInfo}</div>
+            )}
 
             <div>
               <input ref={fileRef} type="file" accept=".xlsx" onChange={handleFileChange} style={{ display: 'none' }} />

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 사용법: ./build.sh  → build/Cashbook.app 생성 후 ~/Applications 에 설치
+# 사용법: ./build.sh  → build/Cashbook.app 생성 후 /Applications 에 설치
 set -euo pipefail
 cd "$(dirname "$0")"
 APP=build/Cashbook.app
@@ -19,5 +19,5 @@ swiftc -O -o "$APP/Contents/MacOS/Cashbook" main.swift -framework Cocoa -framewo
 cp Info.plist "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true   # 로컬 실행용 ad-hoc 서명
 
-mkdir -p ~/Applications && rm -rf ~/Applications/Cashbook.app && cp -R "$APP" ~/Applications/
-echo "설치 완료: ~/Applications/Cashbook.app"
+mkdir -p /Applications && rm -rf /Applications/Cashbook.app && cp -R "$APP" /Applications/
+echo "설치 완료: /Applications/Cashbook.app"

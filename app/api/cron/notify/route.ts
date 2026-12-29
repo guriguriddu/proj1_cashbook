@@ -15,6 +15,7 @@ export async function GET(request: Request) {
   if (!serviceKey) return Response.json({ error: 'SUPABASE_SERVICE_ROLE_KEY 미설정' }, { status: 500 });
 
   const origin = new URL(request.url).origin;
+  const dry = new URL(request.url).searchParams.get('dry') === '1'; // 점검 모드: 발송 없이 연결 상태만
   const db = createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey, { auth: { persistSession: false } });
 
   const kstWeekday = new Date(Date.now() + 9 * 3600 * 1000).getUTCDay(); // 0=일
@@ -26,6 +27,25 @@ export async function GET(request: Request) {
   const report: Record<string, string[]> = {};
   for (const s of settings ?? []) {
     const log: string[] = (report[s.user_id] = []);
+    if (dry) {
+      const [g, k, p] = await Promise.all([
+        db.from('gmail_tokens').select('refresh_token').eq('user_id', s.user_id).maybeSingle(),
+        db.from('kakao_tokens').select('user_id').eq('user_id', s.user_id).maybeSingle(),
+        db.from('push_subscriptions').select('endpoint', { count: 'exact', head: true }).eq('user_id', s.user_id),
+      ]);
+      log.push(`요일=${JSON.stringify(s.reminder_weekdays)} 메일=${s.notify_email} 카톡=${s.notify_kakao} 새메일알림=${s.notify_new_mail}`);
+      try {
+        if (g.data) {
+          const mail = await latestBanksaladMail(await refreshAccessToken(g.data.refresh_token));
+          log.push(`Gmail: 토큰 OK, 최신 뱅샐 메일 ${mail ? new Date(mail.date).toISOString() : '없음'} (가져온 메일과 ${mail?.id === s.last_mail_id ? '같음' : '다름'})`);
+        } else log.push('Gmail: 미연결');
+      } catch (e) { log.push(`Gmail 실패: ${e instanceof Error ? e.message : e}`); }
+      try {
+        log.push(k.data ? `카톡: 토큰 ${(await kakaoAccessToken(db, s.user_id)) ? 'OK' : '없음'}` : '카톡: 미연결');
+      } catch (e) { log.push(`카톡 실패: ${e instanceof Error ? e.message : e}`); }
+      log.push(`푸시 구독 ${p.count ?? 0}개`);
+      continue;
+    }
     const channels = { email: s.notify_email ?? true, kakao: s.notify_kakao ?? true };
     let gmailAccess: string | null = null;
     try {

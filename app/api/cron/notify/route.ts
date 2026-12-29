@@ -1,7 +1,7 @@
 import { createClient as createAdminClient } from '@supabase/supabase-js';
-import { latestBanksaladMail, refreshAccessToken } from '@/lib/gmail';
+import { latestBanksaladMail, refreshAccessToken, GmailAuthError } from '@/lib/gmail';
 import { notifyUser } from '@/lib/notify';
-import { kakaoAccessToken } from '@/lib/kakao';
+import { kakaoAccessToken, sendKakaoToSelf } from '@/lib/kakao';
 
 // 매일 1회(오전 9시 KST) Vercel Cron이 호출:
 // 1) 오늘이 사용자가 고른 요일이면 '뱅샐 내보내기' 알림
@@ -33,6 +33,17 @@ export async function GET(request: Request) {
       gmailAccess = tok ? await refreshAccessToken(tok.refresh_token) : null;
     } catch (e) {
       log.push(`Gmail 토큰 실패: ${e instanceof Error ? e.message : e}`);
+      if (e instanceof GmailAuthError && (s.notify_kakao ?? true)) {
+        try {
+          const k = await kakaoAccessToken(db, s.user_id);
+          if (k) {
+            await sendKakaoToSelf(k, '[캐시북] Gmail 연결이 만료됐어요.\n마이페이지에서 Gmail을 다시 연결해주세요. (연결 전까지 메일 알림·새 내역 확인이 멈춰요)', `${origin}/mypage`, 'Gmail 다시 연결');
+            log.push('카톡: Gmail 재연결 안내');
+          }
+        } catch (ke) {
+          log.push(`카톡 안내 실패: ${ke instanceof Error ? ke.message : ke}`);
+        }
+      }
     }
 
     // 카카오 refresh token은 2개월 유효 — 매일 갱신 호출로 연결을 자동 연장 (알림 발송과 무관하게)

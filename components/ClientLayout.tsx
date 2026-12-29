@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import BottomNav from '@/components/BottomNav';
 import { AuthGuard } from '@/components/AuthGuard';
 
-const PUBLIC_ROUTES = ['/login'];
+const PUBLIC_ROUTES = ['/login', '/privacy']; // privacy: 구글 OAuth 게시용 공개 페이지
 
 export function ClientLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

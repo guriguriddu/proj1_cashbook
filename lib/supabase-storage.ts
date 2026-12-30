@@ -124,6 +124,24 @@ export async function getExpenses(): Promise<Expense[]> {
   }));
 }
 
+// 합쳐진 카테고리 별칭 (예: { cafe: 'food' }) — 저장 시 옛 카테고리로 들어오면 합친 카테고리로 바꿔 저장
+async function loadCategoryAliases(supabase: ReturnType<typeof getSupabase>, userId: string): Promise<Record<string, string>> {
+  const { data } = await supabase.from('user_settings').select('merchant_categories').eq('user_id', userId).maybeSingle();
+  const m = (data?.merchant_categories as Record<string, string>) || {};
+  try {
+    return JSON.parse(m['__category_aliases'] || '{}');
+  } catch {
+    return {};
+  }
+}
+
+export async function getCategoryAliases(): Promise<Record<string, string>> {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return {};
+  return loadCategoryAliases(supabase, user.id);
+}
+
 export async function saveExpense(expense: Expense): Promise<void> {
   const supabase = getSupabase();
   const {
@@ -131,6 +149,7 @@ export async function saveExpense(expense: Expense): Promise<void> {
   } = await supabase.auth.getUser();
 
   if (!user) throw new Error('Not authenticated');
+  const aliases = await loadCategoryAliases(supabase, user.id);
 
   const { error } = await supabase.from('expenses').insert({
     id: expense.id,
@@ -138,7 +157,7 @@ export async function saveExpense(expense: Expense): Promise<void> {
     date: expense.date,
     amount: expense.amount,
     merchant: expense.merchant,
-    category_id: expense.category,
+    category_id: aliases[expense.category] ?? expense.category,
     memo: expense.memo || '',
     source: expense.source || 'manual',
     image_url: expense.imageUrl || null,
@@ -158,6 +177,7 @@ export async function saveExpenses(newExpenses: Expense[]): Promise<void> {
   } = await supabase.auth.getUser();
 
   if (!user) throw new Error('Not authenticated');
+  const aliases = await loadCategoryAliases(supabase, user.id);
 
   const inserts = newExpenses.map((e) => ({
     id: e.id,
@@ -165,7 +185,7 @@ export async function saveExpenses(newExpenses: Expense[]): Promise<void> {
     date: e.date,
     amount: e.amount,
     merchant: e.merchant,
-    category_id: e.category,
+    category_id: aliases[e.category] ?? e.category,
     memo: e.memo || '',
     source: e.source || 'manual',
     image_url: e.imageUrl || null,
@@ -195,7 +215,10 @@ export async function updateExpense(
   if (updates.date !== undefined) updateData.date = updates.date;
   if (updates.amount !== undefined) updateData.amount = updates.amount;
   if (updates.merchant !== undefined) updateData.merchant = updates.merchant;
-  if (updates.category !== undefined) updateData.category_id = updates.category;
+  if (updates.category !== undefined) {
+    const aliases = await loadCategoryAliases(supabase, user.id);
+    updateData.category_id = aliases[updates.category] ?? updates.category;
+  }
   if (updates.memo !== undefined) updateData.memo = updates.memo;
   if (updates.payMethod !== undefined) updateData.pay_method = updates.payMethod;
 

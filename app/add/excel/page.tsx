@@ -21,6 +21,7 @@ import {
   saveDefaultTransferCategory,
   getCategories,
   addCustomCategory,
+  getCategoryAliases,
 } from '@/lib/supabase-storage';
 import type { Expense, Category } from '@/types';
 import { DEFAULT_CATEGORIES } from '@/constants/categories';
@@ -188,6 +189,11 @@ export default function ExcelImportPage() {
     try {
       const existing = await getExpenses();
       const parsed = parseExcel(fileBuffer, [...selectedMonths], existing, defaultTransferCat);
+      // 합쳐진 카테고리(예: 카페→식비)는 검수 화면에서도 합친 카테고리로 보이게
+      const aliases = await getCategoryAliases();
+      [...parsed.toInclude, ...parsed.needsReview, ...parsed.excluded].forEach((r) => {
+        if (aliases[r.category]) r.category = aliases[r.category];
+      });
       setResult(parsed);
 
       const initSelected = new Set<number>();
